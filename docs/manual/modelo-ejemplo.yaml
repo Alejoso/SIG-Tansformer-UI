@@ -1,0 +1,89 @@
+# Modelo de ejemplo del manual: 3 criterios, cada uno con un subcriterio de 3 hojas.
+# Cada hoja convierte una columna de la tabla maestra en un puntaje de 1 (peor) a 5 (mejor).
+# Los pesos de cada nivel suman 1.
+
+criteria:
+  - key: ambiental
+    name: Ambiental
+    weight: 0.4
+    subgroups:
+      - key: terreno
+        weight: 1.0
+        leaves:
+          # pendiente en grados: menos pendiente, mejor
+          - code: AMB-007
+            column: AMB_007
+            type: range
+            weight: 0.4
+            bins: [[null, 6, 5], [6, 12, 4], [12, 18, 3], [18, 24, 2], [24, null, 1]]
+            absent: 1
+          # elevacion en metros
+          - code: AMB-008
+            column: AMB_008
+            type: range
+            weight: 0.3
+            bins: [[null, 200, 5], [200, 500, 4], [500, 1000, 3], [1000, 1500, 2], [1500, null, 1]]
+            absent: 1
+          # zonas de falla: presencia = 1, sin falla = 5
+          - code: AMB-031
+            column: AMB_031
+            type: map
+            weight: 0.3
+            map: {"1": 1}
+            absent: 5
+
+  - key: social
+    name: Social
+    weight: 0.3
+    subgroups:
+      - key: vulnerabilidad
+        weight: 1.0
+        leaves:
+          # tasa de desocupados (%)
+          - code: SOC-001
+            column: SOC_001
+            type: range
+            weight: 0.4
+            bins: [[null, 8.38, 5], [8.38, 10.26, 4], [10.26, 12.14, 3], [12.14, 14.02, 2], [14.02, null, 1]]
+            absent: 1
+          # analfabetismo (%)
+          - code: SOC-012
+            column: SOC_012
+            type: range
+            weight: 0.3
+            bins: [[null, 8.486, 5], [8.486, 16.092, 4], [16.092, 23.698, 3], [23.698, 31.304, 2], [31.304, null, 1]]
+            absent: 1
+          # tipologia territorial (1 a 5)
+          - code: SOC-036
+            column: SOC_036
+            type: range
+            weight: 0.3
+            bins: [[null, 1, 5], [1, 2, 4], [2, 3, 3], [3, 4, 2], [4, null, 1]]
+            absent: 1
+
+  - key: socioeconomico
+    name: Socioeconomico
+    weight: 0.3
+    subgroups:
+      - key: condiciones
+        weight: 1.0
+        leaves:
+          # distancia de interes: mas alto, mejor
+          - code: SOE-002
+            column: SOE_002
+            type: range
+            weight: 0.4
+            bins: [[null, 556.52, 1], [556.52, 1591.04, 2], [1591.04, 2936.28, 3], [2936.28, 4270.40, 4], [4270.40, null, 5]]
+            absent: 1
+          - code: SOE-003
+            column: SOE_003
+            type: range
+            weight: 0.3
+            bins: [[null, 34.825, 5], [34.825, 50.300, 4], [50.300, 65.167, 3], [65.167, 81.750, 2], [81.750, null, 1]]
+            absent: 1
+          - code: SOE-004
+            column: SOE_004
+            type: range
+            weight: 0.3
+            bins: [[null, 12.65, 5], [12.65, 18.175, 4], [18.175, 24.667, 3], [24.667, 36.2, 2], [36.2, null, 1]]
+            absent: 1
