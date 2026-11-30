@@ -613,22 +613,39 @@ def _code_from_name(name: str) -> str:
     return candidate if CODE_PATTERN.match(candidate) else ""
 
 
-def suggest_dimension(project: store.ProjectRow, source: Path) -> str:
+def suggest_dimension(project: store.ProjectRow, source: Path, single: bool = False) -> str:
     """
     Which dimension a folder probably belongs to.
 
-    The folder is usually named after it — `10-Socioeconomico` holding
-    `SOE-001.gpkg`. Only offered when the project has no dimensions yet;
-    once there are some, the first is the better default because variables
-    arrive in batches.
+    Folders of variables are named after their dimension: `social/` holding
+    `SOC_001/`, `SOC_012/`..., or `10-Socioeconomico/SOE-001.gpkg`. So the
+    folder's own name comes first (for a single variable, the folder above
+    it: `social/SOC_001`), matched against the dimensions the project has, or
+    offered as a new one.
+
+    Falling back on the first existing dimension used to come first, and it
+    quietly filed a whole `social/` folder under `ambiental` whenever the
+    project already had that one: the default looked chosen and nobody
+    looked twice. It is now the last resort, for a folder whose name says
+    nothing (`data`, `descargas`, or a code).
     """
     existing = dimensions(project)
-    if existing:
-        return existing[0]
-    guess = normalise_dimension(source.name)
-    # A folder called `data` or `downloads` says nothing; one that looks like
-    # a dimension usually has a number or several words.
-    return guess if len(guess) > 3 else ""
+    named = source.parent if single else source
+    guess = normalise_dimension(named.name)
+    by_name = {normalise_dimension(name): name for name in existing}
+    if guess in by_name:
+        return by_name[guess]
+    # A folder called `data` or `in` says nothing, and neither does a code.
+    if len(guess) >= 3 and not is_code(guess) and guess not in GENERIC_FOLDER_NAMES:
+        return guess
+    return existing[0] if existing else ""
+
+
+#: Folder names that say where data sits rather than what it is.
+GENERIC_FOLDER_NAMES = frozenset(
+    {"in", "out", "data", "datos", "input", "inputs", "descargas", "downloads", "variables",
+     "capas", "tmp", "temp"}
+)
 
 
 def _taken_codes(project: store.ProjectRow, dimension: str) -> tuple[list[str], set[str]]:
@@ -835,10 +852,13 @@ def plan(project: store.ProjectRow, raw_source: str, dimension: str = "") -> Imp
 
     # With no dimension chosen yet, the folder's own name is the best guess —
     # these arrive as `10-Socioeconomico/SOE-001.gpkg`, which says both.
-    chosen = normalise_dimension(dimension) if dimension else suggest_dimension(project, source)
+    single = len(folders) == 1 and folders[0][0] == source and len(folders[0][1]) == 1
+    chosen = (
+        normalise_dimension(dimension) if dimension else suggest_dimension(project, source, single)
+    )
     result.dimension = chosen
 
-    if len(folders) == 1 and folders[0][0] == source and len(folders[0][1]) == 1:
+    if single:
         dataset = folders[0][1][0]
         companions = _companions(dataset)
         result.filename = dataset.name

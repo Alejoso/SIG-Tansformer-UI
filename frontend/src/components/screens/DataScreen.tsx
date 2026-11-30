@@ -347,6 +347,15 @@ export function DataScreen() {
   useEffect(() => () => unwatch.current?.(), []);
 
   /**
+   * A different folder is a different question: its dimension is suggested
+   * afresh from its name rather than carried over from the last one.
+   */
+  useEffect(() => {
+    setDimensionTouched(false);
+    setNewDimension('');
+  }, [draftPath]);
+
+  /**
    * Ask the server what adding this folder would do, a beat after typing stops.
    *
    * A dry run rather than a plain existence check: copying into the engine's
@@ -362,7 +371,15 @@ export function DataScreen() {
     let live = true;
     const timer = setTimeout(async () => {
       try {
-        const result = await api.planImport(projectId, path, chosenDimension);
+        // Only a dimension the user picked is sent. Sending whatever the
+        // control holds made the last one used (or the first one the project
+        // had) stick to every folder after it: a `social/` folder went into
+        // `ambiental` because that was on screen, not because anyone chose it.
+        const result = await api.planImport(
+          projectId,
+          path,
+          dimensionTouched ? chosenDimension : '',
+        );
         if (!live) return;
         setPlanned({ path, result });
         // The server suggests the next free code for that dimension; keep
@@ -1434,6 +1451,48 @@ export function DataScreen() {
                 </button>
               </div>
 
+              {/* Where these land, said in a sentence rather than left to a
+                  select that looks the same whichever dimension it holds.
+                  The folder's own name is checked against it: the usual
+                  mistake is a `social/` folder filed under the dimension
+                  that happened to be selected. */}
+              {chosenDimension && (() => {
+                const target = canonicalDimension(chosenDimension);
+                const isNew = !dimensions.some((d) => canonicalDimension(d) === target);
+                const already = variables.filter(
+                  (v) => canonicalDimension(v.dimension) === target,
+                ).length;
+                const segments = (plan?.source ?? draftPath).split(/[\\/]+/).filter(Boolean);
+                const named = batch.length ? segments.at(-1) : segments.at(-2);
+                const folderDim = named ? canonicalDimension(named) : '';
+                const mismatch =
+                  !isNew &&
+                  folderDim.length >= 3 &&
+                  folderDim !== target &&
+                  !/^[A-Z]{3}_[0-9]{3}/.test(folderDim) &&
+                  !['data', 'datos', 'in', 'out', 'variables', 'inputs', 'input'].includes(folderDim);
+                const count = batch.length ? batchWanted.length : 1;
+                const what = count === 1 ? 'This variable goes' : `These ${count} variables go`;
+                return (
+                  <div className={`dimension-target${mismatch ? ' is-warning' : isNew ? ' is-new' : ''}`}>
+                    <Icon name="folder" size={15} />
+                    <span>
+                      {what} into{' '}
+                      {isNew ? 'a new dimension' : 'the existing dimension'}{' '}
+                      <strong>{target}</strong>
+                      {isNew
+                        ? '.'
+                        : ` (${already} variable${already === 1 ? '' : 's'} there now).`}
+                      {mismatch && (
+                        <>
+                          {' '}The folder is called <strong>{named}</strong>: if they belong to
+                          another dimension, choose it above, or <em>New dimension…</em>.
+                        </>
+                      )}
+                    </span>
+                  </div>
+                );
+              })()}
               {/* A single variable: its fill, suggested for its
                   kind of file and editable before it is added. */}
               {batch.length === 0 && plan && !plan.problem && (
