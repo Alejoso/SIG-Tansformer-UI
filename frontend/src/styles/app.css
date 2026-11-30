@@ -123,6 +123,97 @@ body { margin: 0; background: var(--color-bg); }
 }
 .breadcrumb strong { color: var(--color-bar-text); font-weight: 500; }
 
+/* ── project switcher: where you are, and the way to another project ──── */
+.project-switcher { order: 1; position: relative; }
+.project-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 300px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-bar-raise);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-bar-muted);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.project-switcher-btn:hover,
+.project-switcher-btn[aria-expanded='true'] {
+  background: var(--color-bar-raise);
+  color: var(--color-bar-text);
+}
+.project-switcher-name {
+  color: var(--color-bar-text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-switcher-chevron { transform: rotate(90deg); flex: none; }
+.project-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 300px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-divider);
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+}
+.project-menu-current {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 13px;
+}
+.project-menu-current strong { font-size: 14.5px; font-weight: 600; }
+.project-menu-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-neutral-500);
+}
+.project-menu-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0 6px;
+  max-height: 280px;
+  overflow: auto;
+  border-bottom: 1px solid var(--color-divider);
+}
+.project-menu-list > .project-menu-kicker { padding: 0 10px 4px; }
+.project-menu-item,
+.project-menu-all {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.project-menu-item:hover,
+.project-menu-all:hover { background: var(--color-neutral-200); }
+.project-menu-item-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-menu-item-mesh { grid-column: 2; font-size: 12px; }
+.project-menu-all { margin-top: 6px; font-weight: 500; color: var(--color-accent-700); }
+.project-menu-note { padding: 10px; font-size: 13px; border-bottom: 1px solid var(--color-divider); }
+
 /* ── toast ──────────────────────────────────────────────────────────── */
 
 /* Overlay layers. The map and diagram controls sit above deck.gl's canvas at
@@ -308,7 +399,7 @@ body { margin: 0; background: var(--color-bg); }
    its mark only, and the steps take the rest of the bar. */
 @media (max-width: 760px) {
   .header { gap: 8px; padding: 0 8px; }
-  .header-brand span, .breadcrumb { display: none; }
+  .header-brand span, .breadcrumb, .project-switcher-label { display: none; }
   .stepper { position: static; transform: none; margin-left: auto; }
   .step { padding: 5px 9px; }
 }

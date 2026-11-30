@@ -1,6 +1,7 @@
 import * as modelRun from '../lib/model-run';
 import { useApp } from '../state/app-context';
 import { SCREEN_ORDER, type Screen } from '../state/app-context';
+import { ProjectSwitcher } from './ProjectSwitcher';
 import { Icon } from './ui/Icon';
 
 /** Steps that have nothing to show until a project is open. */
@@ -67,13 +68,8 @@ export function Header() {
         </button>
       )}
 
-      {showBreadcrumb && (
-        <div className="breadcrumb">
-          <span>Project</span>
-          <Icon name="chevronRight" size={13} />
-          <strong>{project.name}</strong>
-        </div>
-      )}
+      {/* Which project this is, and the way to another, on every step. */}
+      {showBreadcrumb && <ProjectSwitcher project={project} />}
     </header>
   );
 }
