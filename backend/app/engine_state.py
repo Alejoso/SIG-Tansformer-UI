@@ -137,6 +137,14 @@ def _write_all(states: dict[str, ProjectState]) -> None:
         pass
 
 
+def forget(project_id: str) -> None:
+    """Drop a deleted project's record: its database is gone with it."""
+    with _locked():
+        states = _read_all()
+        if states.pop(project_id, None) is not None:
+            _write_all(states)
+
+
 def mark_stale(project_id: str) -> None:
     """Record that this project needs its tables cleared before loading again."""
     with _locked():

@@ -731,3 +731,22 @@ class EngineConfig(BaseModel):
 class SaveEngineConfigPayload(BaseModel):
     #: Setting name to its new value; null puts the engine's default back.
     changes: dict[str, str | None]
+
+
+class ProjectRemovalPlan(BaseModel):
+    """What deleting a project would remove (`project_removal.plan`)."""
+
+    folder: str = ""
+    folders: list[str] = []
+    database: str = ""
+    keepFoldersReason: str = ""
+
+
+class ProjectRemovalResult(BaseModel):
+    """What deleting a project removed, and what it could not."""
+
+    removedFolders: list[str] = []
+    keptFolders: list[str] = []
+    database: str = ""
+    databaseDropped: bool = False
+    problems: list[str] = []

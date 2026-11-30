@@ -26,6 +26,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setScreen(target);
   }, []);
 
+  const closeProject = useCallback(() => {
+    setProject(null);
+    setMapView({ mode: 'input', nodeId: null });
+  }, []);
+
   const showToast = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -39,12 +44,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       screen, goTo,
-      project, openProject,
+      project, openProject, closeProject,
       showHints, setShowHints,
       mapView, setMapView,
       toast, showToast,
     }),
-    [screen, goTo, project, openProject, showHints, mapView, toast, showToast],
+    [screen, goTo, project, openProject, closeProject, showHints, mapView, toast, showToast],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

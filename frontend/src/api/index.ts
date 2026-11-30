@@ -32,6 +32,8 @@ import type {
   MemoryCrash,
   PickedFolder,
   Project,
+  ProjectRemovalPlan,
+  ProjectRemovalResult,
   ProjectOptions,
   ProjectSettings,
   Resolutions,
@@ -52,12 +54,16 @@ export const getProject = (id: string): Promise<Project> => request(`/projects/$
 export const createProject = (payload: NewProjectPayload): Promise<Project> =>
   request('/projects', { method: 'POST', body: JSON.stringify(payload) });
 
+/** What deleting a project would remove: its generated folders and its database. */
+export const planProjectRemoval = (id: string): Promise<ProjectRemovalPlan> =>
+  request(`/projects/${id}/removal`);
+
 /**
- * Forget a project. Removes its rows from the CSVs, and the app's own copy of
- * the mesh it was uploaded on once no other project uses it. The folders it
- * pointed at are the user's data and are left where they are.
+ * Delete a project. Inside its folder only what the app and the engine made
+ * goes (in/, out/, model/, config/, MCDA/, mesh/); the folder itself and
+ * anything else in it stay. Its database is dropped, then it is forgotten.
  */
-export const deleteProject = (id: string): Promise<void> =>
+export const deleteProject = (id: string): Promise<ProjectRemovalResult> =>
   request(`/projects/${id}`, { method: 'DELETE' });
 
 /* ── meshes ────────────────────────────────────────────────────────────── */

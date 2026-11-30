@@ -899,3 +899,54 @@
   background: var(--color-neutral-200); font-size: 13px;
 }
 
+/* ── deleting a project ─────────────────────────────────────────────────── */
+
+/* The card is a button, so the delete control sits beside it rather than in
+   it: a wrapper holds both, and the control shows on hover or focus. */
+.project-card-wrap { position: relative; display: flex; }
+.project-card-wrap > .project-card { flex: 1; }
+.project-delete {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-neutral-500);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.project-card-wrap:hover .project-delete,
+.project-delete:focus-visible { opacity: 1; }
+.project-delete:hover { background: #fde8e6; color: #b42318; }
+@media (hover: none) { .project-delete { opacity: 1; } }
+
+.btn-danger { background: #b42318; color: #fff; font-weight: 600; }
+.btn-danger:hover:not(:disabled) { background: #912018; }
+.btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.delete-project-loading { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.delete-project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-200);
+  font-size: 13px;
+}
+.delete-project-row { display: grid; grid-template-columns: 16px 1fr; gap: 10px; }
+.delete-project-row > svg { margin-top: 2px; color: #b42318; }
+.delete-project-row.is-kept > svg { color: var(--color-accent-2-800); }
+.delete-project-row strong { display: block; font-weight: 600; margin-bottom: 2px; }
+.delete-project-row ul { margin: 0; padding-left: 18px; }
+.delete-project-row .mono { font-size: 12.5px; word-break: break-all; }
+.delete-project-reason { margin-top: 4px; color: #b42318; }
+.delete-project-confirm { font-size: 13.5px; margin-top: 4px; }
+.delete-project-confirm strong { user-select: all; }
+.delete-project-problems { margin: 0; padding-left: 18px; font-size: 13px; color: #b42318; display: flex; flex-direction: column; gap: 6px; }

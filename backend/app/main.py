@@ -32,6 +32,7 @@ from . import (
     model_store,
     outputs,
     pipeline,
+    project_removal,
     run_health,
     runs,
     settings as project_settings,
@@ -41,6 +42,8 @@ from . import (
 )
 from .models import (
     EngineConfig,
+    ProjectRemovalPlan,
+    ProjectRemovalResult,
     MemoryCrash,
     SaveEngineConfigPayload,
     AbortResult,
@@ -273,26 +276,44 @@ def get_project(project_id: str) -> Project:
     return _to_project(_require_project(project_id))
 
 
-@app.delete("/api/projects/{project_id}", status_code=204)
-def delete_project(project_id: str) -> None:
-    """
-    Forget a project.
+@app.get("/api/projects/{project_id}/removal")
+def plan_project_removal(project_id: str) -> ProjectRemovalPlan:
+    """What deleting the project would remove, for the confirmation to name."""
+    project = _require_project(project_id)
+    return ProjectRemovalPlan(**vars(project_removal.plan(project)))
 
-    This removes its rows from the CSVs, and the uploaded mesh it was created
-    on once no other project uses it: that copy is this app's, in its own
-    data folder. The folders the project pointed at are the user's data and
-    are left exactly where they are, its copy of the mesh among them.
 
-    Its own database in the engine (`pipeline.project_database`) is left
-    too: this app has no way into the engine's db container, only into the
-    app container through the engine's runners.
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str) -> ProjectRemovalResult:
     """
-    row = store.find_project(project_id)
-    if row is None or not store.delete_project(project_id):
+    Delete a project: what was made for it, then the project itself.
+
+    Inside the folder the project was created on, only the folders this app
+    and the engine create go (`project_removal.GENERATED_FOLDERS`: in, out,
+    model, config, MCDA, mesh); the folder itself, and anything else in it,
+    stays. Its database in the engine is dropped. Then it is forgotten: its
+    rows in the CSVs, its settings, and the uploaded mesh it was created on
+    once no other project uses it.
+
+    A run still going is refused rather than pulled out from under: it writes
+    into those folders and that database.
+    """
+    row = _require_project(project_id)
+    for job in ("pipeline", "model"):
+        run = runs.current(project_id, job)
+        if run is not None and run.active:
+            raise HTTPException(
+                status_code=409,
+                detail="This project has a run going. Stop it or let it finish, then delete it.",
+            )
+    removal = project_removal.remove(row)
+    if not store.delete_project(project_id):
         raise HTTPException(status_code=404, detail=f"No project {project_id}")
     variable_settings.forget_project(project_id)
     value_columns.forget_project(project_id)
+    engine_state.forget(project_id)
     meshes.forget_upload(row)
+    return ProjectRemovalResult(**vars(removal))
 
 
 # ── the rendered layers ───────────────────────────────────────────────────

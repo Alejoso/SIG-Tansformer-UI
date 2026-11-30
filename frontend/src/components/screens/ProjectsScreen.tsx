@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../api';
 import { useApp } from '../../state/app-context';
-import type { Project } from '../../types';
+import type { Project, ProjectRemovalResult } from '../../types';
 import { Icon } from '../ui/Icon';
+import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { EngineSettingsDialog } from './EngineSettingsDialog';
 
 /** A flat hexagon in the data ink: the product's mark, not a decoration. */
@@ -36,7 +37,9 @@ function formatWhen(iso: string): string {
 }
 
 export function ProjectsScreen() {
-  const { goTo, openProject } = useApp();
+  const { goTo, openProject, closeProject, project: openNow, showToast } = useApp();
+  /** The project whose deletion is being confirmed. */
+  const [deleting, setDeleting] = useState<Project | null>(null);
   const [projects, setProjects] = useState<Project[] | null>(null);
   /**
    * The last failure, tagged with the attempt it belongs to. Comparing during
@@ -163,8 +166,8 @@ export function ProjectsScreen() {
               {projects.map((project) => {
                 const processed = project.status === 'processed';
                 return (
+                  <div key={project.id} className="project-card-wrap">
                   <button
-                    key={project.id}
                     type="button"
                     className="card elev-sm project-card"
                     onClick={() => openProject(project, processed ? 'map' : 'data')}
@@ -200,6 +203,16 @@ export function ProjectsScreen() {
                       <Icon name="chevronRight" size={14} />
                     </div>
                   </button>
+                  <button
+                    type="button"
+                    className="project-delete"
+                    aria-label={`Delete ${project.name}`}
+                    title="Delete project"
+                    onClick={() => setDeleting(project)}
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                  </div>
                 );
               })}
 
@@ -217,6 +230,22 @@ export function ProjectsScreen() {
         )}
       </div>
       {engineDialog}
+      {deleting && (
+        <DeleteProjectDialog
+          project={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(result: ProjectRemovalResult) => {
+            const gone = deleting;
+            setDeleting(null);
+            setProjects((list) => (list ? list.filter((item) => item.id !== gone.id) : list));
+            if (openNow?.id === gone.id) closeProject();
+            // Problems were already shown in the dialog before it closed.
+            showToast(
+              result.problems.length ? `${gone.name} deleted, with problems` : `${gone.name} deleted`,
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

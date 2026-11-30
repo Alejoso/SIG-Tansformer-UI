@@ -30,6 +30,8 @@ export interface AppContextValue {
   /** The open project. `null` on the projects list and while setting one up. */
   project: Project | null;
   openProject: (project: Project, screen: Screen) => void;
+  /** Let go of the open project, e.g. once it has been deleted. */
+  closeProject: () => void;
 
   /** The plain-language help under form fields and in the map sidebar. */
   showHints: boolean;

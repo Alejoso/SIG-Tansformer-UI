@@ -20,7 +20,8 @@ export type IconName =
   | 'fit'
   | 'file'
   | 'book'
-  | 'copy';
+  | 'copy'
+  | 'trash';
 
 interface Glyph {
   d: string[];
@@ -55,6 +56,11 @@ const GLYPHS: Record<IconName, Glyph> = {
   },
   check: { d: ['M20 6 9 17l-5-5'], linecap: 'round', linejoin: 'round' },
   close: { d: ['M18 6 6 18', 'm6 6 12 12'], linecap: 'round' },
+  trash: {
+    d: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
+    linecap: 'round',
+    linejoin: 'round',
+  },
   spinner: { d: ['M21 12a9 9 0 1 1-6.2-8.6'], linecap: 'round' },
   fit: {
     d: [

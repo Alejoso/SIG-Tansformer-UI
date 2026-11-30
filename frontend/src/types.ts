@@ -864,3 +864,24 @@ export interface EngineConfig {
   envExists: boolean;
   sections: EngineSection[];
 }
+
+/** What deleting a project would remove (GET /api/projects/{id}/removal). */
+export interface ProjectRemovalPlan {
+  /** The folder the project was created on. It stays. */
+  folder: string;
+  /** The folders inside it that this app and the engine made, which go. */
+  folders: string[];
+  /** The project's own database in the engine, which goes. */
+  database: string;
+  /** Why the folders are kept, when they are (another project uses the folder). */
+  keepFoldersReason: string;
+}
+
+/** What deleting a project removed (DELETE /api/projects/{id}). */
+export interface ProjectRemovalResult {
+  removedFolders: string[];
+  keptFolders: string[];
+  database: string;
+  databaseDropped: boolean;
+  problems: string[];
+}
