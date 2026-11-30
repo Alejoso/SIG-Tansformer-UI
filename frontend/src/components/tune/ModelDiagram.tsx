@@ -32,9 +32,20 @@ const MIN_FIT_ZOOM = 0.62;
 interface ModelDiagramProps {
   model: ModelConfig;
   weightSum: number;
+  /** The names under `models:` in a project file; empty for a loose one. */
+  models?: string[];
+  /** The one drawn, which is also the one Apply runs. */
+  shownModel?: string | null;
+  onShowModel?: (name: string) => void;
 }
 
-export function ModelDiagram({ model, weightSum }: ModelDiagramProps) {
+export function ModelDiagram({
+  model,
+  weightSum,
+  models = [],
+  shownModel = null,
+  onShowModel,
+}: ModelDiagramProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(0.86);
 
@@ -149,7 +160,26 @@ export function ModelDiagram({ model, weightSum }: ModelDiagramProps) {
       </div>
 
       <div className="diagram-caption">
-        <span className="diagram-caption-label muted-55">The file, as a diagram</span>
+        {/* A project file holds several models; this picks the one drawn,
+            and the one Apply runs, so it says so. */}
+        {models.length > 0 ? (
+          <div className="model-switch" role="group" aria-label="Model drawn and run by Apply">
+            {models.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={`model-switch-btn${name === shownModel ? ' is-active' : ''}`}
+                aria-pressed={name === shownModel}
+                title={`Draw the ${name} model. Apply runs the one shown.`}
+                onClick={() => onShowModel?.(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="diagram-caption-label muted-55">The file, as a diagram</span>
+        )}
         <span className="tag tag-accent-2" style={{ gap: 5 }}>
           <span>criteria add to</span>
           <span>{weightSum.toFixed(2)}</span>

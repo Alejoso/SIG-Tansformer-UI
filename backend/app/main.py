@@ -996,7 +996,8 @@ def start_model_run(project_id: str, payload: ModelRunPayload | None = None) -> 
     `MCDA/runs/`, which every project would otherwise share.
     """
     project = _require_project(project_id)
-    _refuse_offshore(project, payload or ModelRunPayload())
+    payload = _choose_model(project, payload or ModelRunPayload())
+    _refuse_offshore(project, payload)
 
     status = pipeline.status()
     if not status.ready:
@@ -1076,6 +1077,7 @@ def start_model_run(project_id: str, payload: ModelRunPayload | None = None) -> 
         site=options.site,
         out=f"/data/{outputs.MCDA_RUNS_DIRNAME}/{execution_id}",
         render=options.render,
+        model=options.model,
     )
     try:
         run = runs.start_model(
@@ -1089,6 +1091,33 @@ def start_model_run(project_id: str, payload: ModelRunPayload | None = None) -> 
     except RuntimeError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     return _to_run(run.snapshot())
+
+
+def _choose_model(project: store.ProjectRow, options: ModelRunPayload) -> ModelRunPayload:
+    """
+    Which model of the file runs, for a file in the engine's project format.
+
+    Such a file holds several models under `models:` and the engine runs one
+    per call (`--model`), so one is chosen here: the one asked for, or the
+    first in the file. Its name is its domain, so the site follows it: a run
+    of `onshore` with `--site both` would score the sea with land's model.
+    A loose file has no names, and nothing changes.
+    """
+    path = model_store.model_path(project)
+    try:
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    except OSError:
+        text = ""
+    names = model_store.model_names(text)
+    if not names:
+        return options.model_copy(update={"model": None})
+    if options.model and options.model not in names:
+        raise HTTPException(
+            status_code=400,
+            detail=f"The model file has no `{options.model}` model (it has {', '.join(names)}).",
+        )
+    chosen = options.model or names[0]
+    return options.model_copy(update={"model": chosen, "site": chosen})
 
 
 def _refuse_offshore(project: store.ProjectRow, options: ModelRunPayload) -> None:

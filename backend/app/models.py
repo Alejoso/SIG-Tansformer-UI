@@ -546,6 +546,10 @@ class ModelRunPayload(BaseModel):
 
     #: onshore | offshore | both — the engine scores leaves per site.
     site: str = "both"
+    #: Which entry of `models:` to run, when the file holds several (the
+    #: engine's project format). Its name is its domain, so it also sets the
+    #: site. Left out, the first model in the file runs; a loose file ignores it.
+    model: str | None = None
     #: Use the project's own model file as the config. The engine has no
     #: default model any more, so this is the only option and the route
     #: refuses `false`.

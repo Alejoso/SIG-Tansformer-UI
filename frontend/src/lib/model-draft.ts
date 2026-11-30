@@ -21,6 +21,20 @@ interface Draft {
 
 let draft: Draft | null = null;
 let pending: ModelExample | null = null;
+let shownModel: string | null = null;
+
+/**
+ * Which model of a project file (`models:`) the screen was showing. Kept for
+ * the same reason as the draft: a trip to the Examples screen and back
+ * should land on the same one, and the example goes into it.
+ */
+export function rememberShownModel(name: string | null): void {
+  shownModel = name;
+}
+
+export function recallShownModel(): string | null {
+  return shownModel;
+}
 
 /** Keep the current text, so a trip away from the screen does not lose it. */
 export function rememberDraft(projectId: string, text: string): void {

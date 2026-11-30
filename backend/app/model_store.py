@@ -62,6 +62,13 @@ TOP_KEYS = frozenset(
         "prioritized",
     }
 )
+#: The keys of a project file (`projects/<name>/mcda.yaml` in the engine):
+#: several models under `models:`, and what the project shares beside them.
+#: From `translate_mcda` in the engine's `app/tools/project_env.py`.
+PROJECT_KEYS = frozenset({"master", "outputs", "models"})
+#: The names a model may have there. The name is also its domain: a run of
+#: `onshore` scores land, `offshore` the sea, `both` everything.
+MODEL_NAMES = ("onshore", "offshore", "both")
 CRITERION_KEYS = frozenset({"key", "name", "weight", "subgroups", "agg", "on_missing"})
 SUBGROUP_KEYS = frozenset(
     {
@@ -801,31 +808,80 @@ def structure_errors(text: str) -> list[dict[str, object]]:
         problems.error("The file must be a mapping of keys at the top level.", None)
         return problems.found
 
-    _check_unknown_keys(problems, document, TOP_KEYS, "top level")
+    if "models" not in document:
+        _check_model(problems, document, "", None)
+        return problems.found
+
+    # A project file: each model is checked as a loose file would be, its
+    # messages headed by its name so two `economy` criteria can be told apart.
+    _check_unknown_keys(problems, document, PROJECT_KEYS, "top level")
+    models = document.get("models")
+    models_line = _line_of(document, "models")
+    if not isinstance(models, dict) or not models:
+        problems.error(
+            "`models` must name at least one model (onshore, offshore or both), each "
+            "with its `criteria`.",
+            models_line,
+        )
+        return problems.found
+    for name, model in models.items():
+        line = _line_of(models, name) or models_line
+        if str(name) not in MODEL_NAMES:
+            problems.error(
+                f"models.{name}: a model must be called {', '.join(MODEL_NAMES)}; the "
+                "name is also the domain it scores.",
+                line,
+            )
+            continue
+        _check_model(problems, model, f"{name}: ", line)
+    return problems.found
+
+
+def _check_model(
+    problems: _Problems, document: object, prefix: str, model_line: int | None
+) -> None:
+    """
+    One model: a loose file, or one entry under `models:`.
+
+    `prefix` heads every message (the model's name, or nothing for a loose
+    file); a problem is found by its line either way.
+    """
+    if not isinstance(document, dict):
+        problems.error(f"{prefix}a model must be a mapping with `criteria`.", model_line)
+        return
+    found_before = len(problems.found)
+    _check_model_body(problems, document, model_line)
+    if prefix:
+        for problem in problems.found[found_before:]:
+            problem["message"] = f"{prefix}{problem['message']}"
+
+
+def _check_model_body(problems: _Problems, document: dict, model_line: int | None) -> None:
+    _check_unknown_keys(problems, document, TOP_KEYS, "top level" if model_line is None else "model")
 
     criteria = document.get("criteria")
-    criteria_line = _line_of(document, "criteria")
+    criteria_line = _line_of(document, "criteria") or model_line
     if criteria is None:
         problems.error(
             "Missing `criteria`: the engine scores a list of criteria, each with "
             "subgroups, each with leaves.",
-            None,
+            model_line,
         )
-        return problems.found
+        return
     if not isinstance(criteria, list):
         problems.error("`criteria` must be a list.", criteria_line)
-        return problems.found
+        return
     if not criteria:
         problems.warn(
             "`criteria` is empty, so there is nothing to score yet. Process some "
             "variables on the Data screen and they can be named here.",
             criteria_line,
         )
-        return problems.found
+        return
 
-    _check_choice(problems, document, "global_agg", AGGREGATIONS, "top level", None)
+    _check_choice(problems, document, "global_agg", AGGREGATIONS, "top level", model_line)
     for key in ("global_on_missing", "on_missing"):
-        _check_choice(problems, document, key, ON_MISSING, "top level", None)
+        _check_choice(problems, document, key, ON_MISSING, "top level", model_line)
 
     seen_subgroups: dict[str, str] = {}
     for index, criterion in enumerate(criteria):
@@ -918,8 +974,6 @@ def structure_errors(text: str) -> list[dict[str, object]]:
             criteria_line,
         )
 
-    return problems.found
-
 
 def _offshore(text: str) -> list[tuple[str, int | None]]:
     """Every leaf with `site: offshore`, as where it is and its line."""
@@ -929,6 +983,40 @@ def _offshore(text: str) -> list[tuple[str, int | None]]:
         document = YAML(typ="rt").load(io.StringIO(text))
     except Exception:  # noqa: BLE001 (a syntax error is reported on its own)
         return []
+    found: list[tuple[str, int | None]] = []
+    for name, model in model_entries(document):
+        prefix = f"{name}/" if name else ""
+        found.extend((prefix + where, line) for where, line in _offshore_in(model))
+    return found
+
+
+def model_entries(document: object) -> list[tuple[str, object]]:
+    """
+    The models a parsed file holds, by name.
+
+    A project file (`models:`) gives each of its entries; a loose file is one
+    model with no name.
+    """
+    if not isinstance(document, dict):
+        return []
+    models = document.get("models")
+    if isinstance(models, dict):
+        return [(str(name), model) for name, model in models.items()]
+    return [("", document)]
+
+
+def model_names(text: str) -> list[str]:
+    """The names under `models:`, in order; empty for a loose file."""
+    from ruamel.yaml import YAML  # noqa: PLC0415
+
+    try:
+        document = YAML(typ="safe").load(io.StringIO(text))
+    except Exception:  # noqa: BLE001
+        return []
+    return [name for name, _ in model_entries(document) if name]
+
+
+def _offshore_in(document: object) -> list[tuple[str, int | None]]:
     found: list[tuple[str, int | None]] = []
     criteria = document.get("criteria") if isinstance(document, dict) else None
     for criterion in criteria if isinstance(criteria, list) else []:
@@ -968,6 +1056,19 @@ def mesh_errors(text: str, has_sea: bool) -> list[dict[str, object]]:
     if has_sea:
         return []
     problems = _Problems()
+    from ruamel.yaml import YAML  # noqa: PLC0415
+
+    try:
+        document = YAML(typ="rt").load(io.StringIO(text))
+    except Exception:  # noqa: BLE001
+        document = None
+    models = document.get("models") if isinstance(document, dict) else None
+    if isinstance(models, dict) and "offshore" in models:
+        problems.error(
+            "models.offshore: an offshore model needs a sea, and this project's mesh "
+            "has none. Keep `onshore` or `both`.",
+            _line_of(models, "offshore"),
+        )
     for where, line in _offshore(text):
         problems.error(
             f"{where}: `site: offshore` needs a sea, and this project's mesh has none. "

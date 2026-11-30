@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as api from '../../api';
 import { useApp } from '../../state/app-context';
-import { modelFromParsed, weightSum } from '../../lib/model';
-import { forgetDraft, recallDraft, rememberDraft, takeExample } from '../../lib/model-draft';
+import { modelFromParsed, modelNames, weightSum } from '../../lib/model';
+import {
+  forgetDraft,
+  recallDraft,
+  recallShownModel,
+  rememberDraft,
+  rememberShownModel,
+  takeExample,
+} from '../../lib/model-draft';
 import * as modelRun from '../../lib/model-run';
 import { lintYaml, parseYaml } from '../../lib/yaml-lint';
 import type { ModelExample, ModelFile, ModelIssue, ModelRun } from '../../types';
@@ -24,11 +31,17 @@ import { Icon } from '../ui/Icon';
  * or blank: a key in column one is the next thing in the document, and the
  * generated file has exactly that — a comment and the zoning keys underneath.
  */
-function insertSnippet(text: string, example: ModelExample): string {
+function insertSnippet(text: string, example: ModelExample, model: string | null): string {
   const block = example.yaml.replace(/\s+$/, '');
+  const lines = text.split('\n');
+
+  // A project file keeps its models under `models:`, so the snippet goes into
+  // the one on screen, indented to sit inside it.
+  const modelsAt = lines.findIndex((line) => /^models\s*:/.test(line));
+  if (modelsAt !== -1) return insertIntoModel(lines, modelsAt, block, example, model);
+
   if (example.scope === 'top') return `${text.trimEnd()}\n\n${block}\n`;
 
-  const lines = text.split('\n');
   const start = lines.findIndex((line) => /^criteria\s*:/.test(line));
   if (start === -1) return `${text.trimEnd()}\n\ncriteria:\n${block}\n`;
 
@@ -47,6 +60,72 @@ function insertSnippet(text: string, example: ModelExample): string {
   }
 
   return [...lines.slice(0, last + 1), block, ...lines.slice(last + 1)].join('\n');
+}
+
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+/**
+ * The last line of the block that starts at `start`: everything below it that
+ * is blank or indented deeper than it. Trailing blanks are not the block's.
+ */
+function blockEnd(lines: string[], start: number): number {
+  const indent = indentOf(lines[start]);
+  let last = start;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.trim() === '') continue;
+    if (indentOf(line) <= indent) break;
+    last = index;
+  }
+  return last;
+}
+
+/** `insertSnippet` for a project file: into `models.<model>` (the first when unnamed). */
+function insertIntoModel(
+  lines: string[],
+  modelsAt: number,
+  block: string,
+  example: ModelExample,
+  model: string | null,
+): string {
+  const modelsEnd = blockEnd(lines, modelsAt);
+  const entries: number[] = [];
+  let entryIndent = -1;
+  for (let index = modelsAt + 1; index <= modelsEnd; index += 1) {
+    const line = lines[index];
+    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
+    if (entryIndent === -1) entryIndent = indentOf(line);
+    if (indentOf(line) === entryIndent && /^\s*[\w-]+\s*:/.test(line)) entries.push(index);
+  }
+  const named = entries.find((index) => lines[index].trim().split(':')[0].trim() === model);
+  const at = named ?? entries[0];
+  // Nothing to put it in: leave the file alone and add at the end, where the
+  // problems list will say what is wrong with it.
+  if (at === undefined) return `${lines.join('\n').trimEnd()}\n\n${block}\n`;
+
+  const modelEnd = blockEnd(lines, at);
+  const keyIndent = ' '.repeat(indentOf(lines[at]) + 2);
+  const shift = (prefix: string) =>
+    block.split('\n').map((line) => (line.trim() ? prefix + line : line));
+
+  if (example.scope === 'criterion') {
+    const criteriaAt = lines.findIndex(
+      (line, index) => index > at && index <= modelEnd && /^\s*criteria\s*:/.test(line),
+    );
+    if (criteriaAt !== -1) {
+      const prefix = ' '.repeat(indentOf(lines[criteriaAt]));
+      if (/:\s*\[\s*\]\s*$/.test(lines[criteriaAt])) {
+        lines[criteriaAt] = lines[criteriaAt].replace(/\s*\[\s*\]\s*$/, '');
+      }
+      const end = blockEnd(lines, criteriaAt);
+      return [...lines.slice(0, end + 1), ...shift(prefix), ...lines.slice(end + 1)].join('\n');
+    }
+    const criteria = [`${keyIndent}criteria:`, ...shift(keyIndent)];
+    return [...lines.slice(0, modelEnd + 1), ...criteria, ...lines.slice(modelEnd + 1)].join('\n');
+  }
+  return [...lines.slice(0, modelEnd + 1), '', ...shift(keyIndent), ...lines.slice(modelEnd + 1)].join(
+    '\n',
+  );
 }
 
 export function TuneScreen() {
@@ -87,7 +166,7 @@ export function TuneScreen() {
         const draft = recallDraft(projectId);
         const current = draft ?? loaded.text;
         const chosen = takeExample();
-        setText(chosen ? insertSnippet(current, chosen) : current);
+        setText(chosen ? insertSnippet(current, chosen, recallShownModel()) : current);
         if (chosen) showToast(`${chosen.title} added to the editor`);
       })
       .catch((error: unknown) => {
@@ -136,7 +215,19 @@ export function TuneScreen() {
     file && text === file.text ? file.structureErrors : [];
 
   const parsed = useMemo(() => (syntaxProblems.length ? null : parseYaml(text)), [text, syntaxProblems]);
-  const diagramModel = useMemo(() => (parsed ? modelFromParsed(parsed) : null), [parsed]);
+  /**
+   * A project file holds several models (`models:`); the diagram draws one
+   * and Apply runs that one. Kept by name, so editing that renames or reorders
+   * them falls back to the first rather than to nothing.
+   */
+  const names = useMemo(() => modelNames(parsed), [parsed]);
+  const [wantedModel, setWantedModel] = useState<string | null>(recallShownModel);
+  const shownModel = names.length === 0 ? null : names.includes(wantedModel ?? '') ? wantedModel : names[0];
+  useEffect(() => rememberShownModel(shownModel), [shownModel]);
+  const diagramModel = useMemo(
+    () => (parsed ? modelFromParsed(parsed, shownModel) : null),
+    [parsed, shownModel],
+  );
 
   const dirty = text !== savedText;
 
@@ -187,7 +278,13 @@ export function TuneScreen() {
     // The file is written; now run it. Handed to the store, which keeps
     // watching whatever screen you move to.
     try {
-      modelRun.started(projectId, await api.startModelRun(projectId, { useProjectModel: true }));
+      modelRun.started(
+        projectId,
+        await api.startModelRun(projectId, {
+          useProjectModel: true,
+          ...(shownModel ? { model: shownModel } : {}),
+        }),
+      );
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not start the model');
     } finally {
@@ -262,7 +359,8 @@ export function TuneScreen() {
           {showHints && (
             <p className="muted">
               This is the model file the engine reads: criteria, their subgroups, and a leaf per
-              column of the master table. Edit it however you like, comments and all — syntax is
+              column of the master table, one set per model when the file keeps several under
+              `models:`. Edit it however you like, comments and all — syntax is
               checked as you type, the structure when you save.
             </p>
           )}
@@ -366,7 +464,13 @@ export function TuneScreen() {
         </section>
 
         {diagramModel ? (
-          <ModelDiagram model={diagramModel} weightSum={weightSum(diagramModel)} />
+          <ModelDiagram
+            model={diagramModel}
+            weightSum={weightSum(diagramModel)}
+            models={names}
+            shownModel={shownModel}
+            onShowModel={setWantedModel}
+          />
         ) : (
           <div className="diagram-pane diagram-empty">
             <Icon name="hexagon" size={34} color="var(--color-accent-400)" />
@@ -376,7 +480,9 @@ export function TuneScreen() {
             <p className="muted-55">
               {syntaxProblems.length
                 ? 'The diagram follows the text, so it comes back as soon as the YAML is valid.'
-                : 'Add a criterion under `criteria:` and the structure will appear here. The Examples button has one ready to paste.'}
+                : names.length
+                  ? `Add a criterion under \`models.${shownModel}.criteria\` and the structure will appear here.`
+                  : 'Add a criterion under `criteria:` and the structure will appear here. The Examples button has one ready to paste.'}
             </p>
           </div>
         )}

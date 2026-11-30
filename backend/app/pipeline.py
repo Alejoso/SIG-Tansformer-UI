@@ -1203,7 +1203,8 @@ def model_env(
 
 
 def model_arguments(
-    *, config: str | None, site: str, out: str, render: bool = True
+    *, config: str | None, site: str, out: str, render: bool = True,
+    model: str | None = None,
 ) -> list[str]:
     """
     What to pass the model.
@@ -1216,6 +1217,9 @@ def model_arguments(
     arguments = ["--site", site, "--out", out]
     if config:
         arguments += ["--config", config]
+    if model:
+        # A file with several models runs one of them; the engine refuses to guess.
+        arguments += ["--model", model]
     if not render:
         arguments.append("--no-render")
     return arguments

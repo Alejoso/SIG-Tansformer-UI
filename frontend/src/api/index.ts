@@ -460,7 +460,13 @@ export const applyModel = (projectId: string, text: string): Promise<ModelFile> 
  */
 export const startModelRun = (
   projectId: string,
-  options: { site?: string; useProjectModel?: boolean; skipPreprocesses?: boolean } = {},
+  options: {
+    site?: string;
+    /** Which entry of `models:` to run; the server picks the first when left out. */
+    model?: string;
+    useProjectModel?: boolean;
+    skipPreprocesses?: boolean;
+  } = {},
 ): Promise<PipelineRun> =>
   request(`/projects/${projectId}/model/run`, {
     method: 'POST',

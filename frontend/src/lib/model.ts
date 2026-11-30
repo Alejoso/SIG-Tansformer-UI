@@ -132,14 +132,38 @@ function toCriterion(body: unknown, index: number): ModelCriterion | null {
 const countOf = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
 
 /**
+ * The models a file holds, by name.
+ *
+ * The engine reads two shapes. A project file (`projects/<name>/mcda.yaml`)
+ * keeps several models under `models:` (onshore, offshore, both) beside
+ * what the project shares (`master`, `outputs`). A loose file is one model
+ * with `criteria` at the top. This is the names of the first, and empty for
+ * the second.
+ */
+export function modelNames(parsed: unknown): string[] {
+  if (!isRecord(parsed) || !isRecord(parsed.models)) return [];
+  return Object.keys(parsed.models);
+}
+
+/** The one model to read: `models.<name>` in a project file, else the file itself. */
+function modelSource(parsed: unknown, name?: string | null): unknown {
+  if (!isRecord(parsed) || !isRecord(parsed.models)) return parsed;
+  const names = Object.keys(parsed.models);
+  const chosen = name && names.includes(name) ? name : names[0];
+  return chosen === undefined ? null : parsed.models[chosen];
+}
+
+/**
  * Build the diagram's view of the model from parsed YAML.
  *
  * Returns null when the document holds no criteria at all, so the pane can
  * say there is nothing to draw rather than drawing an empty frame. A document
  * with criteria is drawn however incomplete it is — half a model being typed
- * is exactly when seeing its shape helps.
+ * is exactly when seeing its shape helps. For a project file, `name` picks
+ * which of its models; the first when it is not one of them.
  */
-export function modelFromParsed(document: unknown): ModelConfig | null {
+export function modelFromParsed(parsed: unknown, name?: string | null): ModelConfig | null {
+  const document = modelSource(parsed, name);
   if (!isRecord(document)) return null;
   if (!Array.isArray(document.criteria)) return null;
 
